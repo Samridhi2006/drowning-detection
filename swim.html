@@ -1,0 +1,760 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Drowning Detection System</title>
+    
+    <!-- TensorFlow.js -->
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
+    
+    <!-- Teachable Machine Image Library -->
+    <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
+    
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #0f172a 0%, #1e293b 50%, #0c4a6e 100%);
+            min-height: 100vh;
+            padding: 20px;
+            position: relative;
+            overflow-x: hidden;
+        }
+
+        /* Animated Background Elements */
+        body::before {
+            content: '';
+            position: fixed;
+            top: -50%;
+            left: -50%;
+            width: 200%;
+            height: 200%;
+            background: radial-gradient(circle, rgba(59, 130, 246, 0.1) 0%, transparent 70%);
+            animation: rotate 20s linear infinite;
+            z-index: 0;
+        }
+
+        @keyframes rotate {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+            background: rgba(255, 255, 255, 0.98);
+            border-radius: 30px;
+            box-shadow: 
+                0 20px 60px rgba(0, 0, 0, 0.3),
+                0 0 0 1px rgba(255, 255, 255, 0.1),
+                inset 0 1px 0 rgba(255, 255, 255, 0.8);
+            padding: 50px;
+            position: relative;
+            z-index: 1;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+
+        /* Decorative gradient overlay */
+        .container::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 5px;
+            background: linear-gradient(90deg, #3b82f6, #8b5cf6, #ec4899, #f59e0b, #10b981, #3b82f6);
+            border-radius: 30px 30px 0 0;
+            background-size: 200% 100%;
+            animation: gradientShift 3s ease infinite;
+        }
+
+        @keyframes gradientShift {
+            0%, 100% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 40px;
+            position: relative;
+        }
+
+        .title {
+            font-size: 3em;
+            background: linear-gradient(135deg, #1e40af 0%, #3b82f6 50%, #06b6d4 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            margin-bottom: 15px;
+            font-weight: 900;
+            letter-spacing: -1px;
+            text-shadow: 0 4px 20px rgba(59, 130, 246, 0.3);
+            animation: titleFloat 3s ease-in-out infinite;
+        }
+
+        @keyframes titleFloat {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-5px); }
+        }
+
+        .subtitle {
+            color: #475569;
+            font-size: 1.2em;
+            font-weight: 500;
+            background: linear-gradient(90deg, #64748b, #3b82f6, #64748b);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            background-size: 200% 100%;
+            animation: gradientText 4s ease infinite;
+        }
+
+        @keyframes gradientText {
+            0%, 100% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+        }
+
+        .controls {
+            text-align: center;
+            margin-bottom: 40px;
+            position: relative;
+        }
+
+        #startButton {
+            background: linear-gradient(135deg, #3b82f6 0%, #2563eb 50%, #1d4ed8 100%);
+            color: white;
+            border: none;
+            padding: 18px 50px;
+            font-size: 1.2em;
+            font-weight: 600;
+            border-radius: 15px;
+            cursor: pointer;
+            transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            box-shadow: 
+                0 10px 30px rgba(59, 130, 246, 0.4),
+                0 0 0 0 rgba(59, 130, 246, 0.5),
+                inset 0 -3px 0 rgba(0, 0, 0, 0.2);
+            position: relative;
+            overflow: hidden;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        #startButton::before {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 0;
+            height: 0;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.3);
+            transform: translate(-50%, -50%);
+            transition: width 0.6s, height 0.6s;
+        }
+
+        #startButton:hover:not(:disabled)::before {
+            width: 300px;
+            height: 300px;
+        }
+
+        #startButton:hover:not(:disabled) {
+            transform: translateY(-4px) scale(1.05);
+            box-shadow: 
+                0 15px 40px rgba(59, 130, 246, 0.5),
+                0 0 0 4px rgba(59, 130, 246, 0.2),
+                inset 0 -3px 0 rgba(0, 0, 0, 0.2);
+        }
+
+        #startButton:active:not(:disabled) {
+            transform: translateY(-1px) scale(1.02);
+        }
+
+        #startButton:disabled {
+            background: linear-gradient(135deg, #94a3b8 0%, #64748b 100%);
+            cursor: not-allowed;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+        }
+
+        #status {
+            margin-top: 20px;
+            font-size: 1.1em;
+            color: #475569;
+            min-height: 30px;
+            font-weight: 500;
+            padding: 10px;
+            border-radius: 10px;
+            background: rgba(59, 130, 246, 0.05);
+            transition: all 0.3s ease;
+        }
+
+        .webcam-container {
+            text-align: center;
+            margin: 40px 0;
+            display: none;
+            animation: fadeInUp 0.8s ease;
+        }
+
+        @keyframes fadeInUp {
+            from {
+                opacity: 0;
+                transform: translateY(30px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        #webcam-container {
+            display: inline-block;
+            border: 5px solid transparent;
+            background: linear-gradient(white, white) padding-box,
+                        linear-gradient(135deg, #3b82f6, #8b5cf6, #ec4899) border-box;
+            border-radius: 20px;
+            overflow: hidden;
+            box-shadow: 
+                0 15px 50px rgba(59, 130, 246, 0.3),
+                0 0 0 1px rgba(255, 255, 255, 0.1),
+                inset 0 1px 0 rgba(255, 255, 255, 0.5);
+            position: relative;
+            animation: borderGlow 3s ease-in-out infinite;
+        }
+
+        @keyframes borderGlow {
+            0%, 100% {
+                filter: drop-shadow(0 0 20px rgba(59, 130, 246, 0.5));
+            }
+            50% {
+                filter: drop-shadow(0 0 40px rgba(139, 92, 246, 0.8));
+            }
+        }
+
+        #webcam-container::after {
+            content: '🎥 LIVE';
+            position: absolute;
+            top: 15px;
+            right: 15px;
+            background: rgba(239, 68, 68, 0.95);
+            color: white;
+            padding: 8px 15px;
+            border-radius: 8px;
+            font-size: 0.85em;
+            font-weight: bold;
+            box-shadow: 0 4px 15px rgba(239, 68, 68, 0.5);
+            animation: livePulse 2s ease-in-out infinite;
+            z-index: 10;
+        }
+
+        @keyframes livePulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.7; }
+        }
+
+        #label-container {
+            margin-top: 30px;
+            display: none;
+            animation: fadeInUp 1s ease;
+        }
+
+        .prediction-item {
+            padding: 20px 25px;
+            margin: 15px 0;
+            border-radius: 15px;
+            border: 3px solid;
+            transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            font-size: 1.15em;
+            font-weight: 600;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            position: relative;
+            overflow: hidden;
+            backdrop-filter: blur(10px);
+        }
+
+        .prediction-item::before {
+            content: '';
+            position: absolute;
+            left: 0;
+            top: 0;
+            height: 100%;
+            width: 5px;
+            background: currentColor;
+            transition: width 0.3s ease;
+        }
+
+        .prediction-item:hover::before {
+            width: 10px;
+        }
+
+        .prediction-item.emergency {
+            background: linear-gradient(135deg, #fee2e2 0%, #fecaca 100%);
+            border-color: #ef4444;
+            color: #991b1b;
+            box-shadow: 
+                0 8px 25px rgba(239, 68, 68, 0.3),
+                inset 0 1px 0 rgba(255, 255, 255, 0.5);
+            animation: emergencyPulse 1.5s ease-in-out infinite;
+        }
+
+        @keyframes emergencyPulse {
+            0%, 100% {
+                transform: scale(1);
+                box-shadow: 0 8px 25px rgba(239, 68, 68, 0.3);
+            }
+            50% {
+                transform: scale(1.02);
+                box-shadow: 0 12px 35px rgba(239, 68, 68, 0.5);
+            }
+        }
+
+        .prediction-item.safe {
+            background: linear-gradient(135deg, #dcfce7 0%, #bbf7d0 100%);
+            border-color: #22c55e;
+            color: #166534;
+            box-shadow: 
+                0 8px 25px rgba(34, 197, 94, 0.2),
+                inset 0 1px 0 rgba(255, 255, 255, 0.5);
+        }
+
+        .prediction-item.safe:hover {
+            transform: translateX(5px);
+            box-shadow: 0 10px 30px rgba(34, 197, 94, 0.3);
+        }
+
+        .prediction-item.neutral {
+            background: linear-gradient(135deg, #f1f5f9 0%, #e2e8f0 100%);
+            border-color: #cbd5e1;
+            color: #475569;
+            box-shadow: 
+                0 5px 20px rgba(0, 0, 0, 0.05),
+                inset 0 1px 0 rgba(255, 255, 255, 0.8);
+        }
+
+        .prediction-item.neutral:hover {
+            transform: translateX(3px);
+        }
+
+        .class-name {
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .percentage {
+            font-weight: 900;
+            font-size: 1.4em;
+            padding: 8px 20px;
+            background: rgba(255, 255, 255, 0.5);
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+            min-width: 80px;
+            text-align: center;
+        }
+
+        /* Emergency Alert Box */
+        #alertBox {
+            display: none;
+            position: fixed;
+            top: 30px;
+            right: 30px;
+            background: linear-gradient(135deg, #dc2626 0%, #b91c1c 100%);
+            color: white;
+            padding: 25px 35px;
+            border-radius: 20px;
+            box-shadow: 
+                0 20px 60px rgba(220, 38, 38, 0.6),
+                0 0 0 4px rgba(220, 38, 38, 0.2),
+                inset 0 1px 0 rgba(255, 255, 255, 0.2);
+            z-index: 1000;
+            animation: alertPulse 1.5s infinite, slideInRight 0.5s ease;
+            max-width: 350px;
+            border: 2px solid rgba(255, 255, 255, 0.3);
+        }
+
+        @keyframes alertPulse {
+            0%, 100% {
+                transform: scale(1) rotate(0deg);
+                box-shadow: 0 20px 60px rgba(220, 38, 38, 0.6);
+            }
+            25% {
+                transform: scale(1.05) rotate(-1deg);
+            }
+            50% {
+                transform: scale(1.08) rotate(1deg);
+                box-shadow: 0 25px 80px rgba(220, 38, 38, 0.8);
+            }
+            75% {
+                transform: scale(1.05) rotate(-1deg);
+            }
+        }
+
+        @keyframes slideInRight {
+            from {
+                transform: translateX(400px);
+                opacity: 0;
+            }
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+
+        #alertBox .alert-title {
+            font-size: 1.5em;
+            font-weight: 900;
+            margin-bottom: 12px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
+        }
+
+        #alertBox .alert-title::before {
+            content: '🚨';
+            font-size: 1.3em;
+            animation: rotate 2s linear infinite;
+        }
+
+        #alertBox .alert-message {
+            font-size: 1.05em;
+            line-height: 1.5;
+            font-weight: 500;
+            text-shadow: 0 1px 5px rgba(0, 0, 0, 0.2);
+        }
+
+        .loading {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 3px solid rgba(59, 130, 246, 0.2);
+            border-top: 3px solid #3b82f6;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-left: 10px;
+            vertical-align: middle;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .footer {
+            text-align: center;
+            margin-top: 40px;
+            padding-top: 30px;
+            border-top: 2px solid rgba(59, 130, 246, 0.1);
+            position: relative;
+        }
+
+        .footer p {
+            color: #94a3b8;
+            font-size: 0.95em;
+            font-weight: 500;
+            background: linear-gradient(90deg, #94a3b8, #3b82f6, #94a3b8);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            background-size: 200% 100%;
+            animation: gradientText 3s ease infinite;
+        }
+
+        /* Stats Badge */
+        .stats-badge {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            background: rgba(255, 255, 255, 0.95);
+            padding: 15px 20px;
+            border-radius: 15px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+            z-index: 10;
+            border: 2px solid rgba(59, 130, 246, 0.2);
+        }
+
+        .stats-badge .badge-title {
+            font-size: 0.75em;
+            color: #64748b;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 5px;
+            font-weight: 600;
+        }
+
+        .stats-badge .badge-value {
+            font-size: 1.8em;
+            font-weight: 900;
+            background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        /* Responsive Design */
+        @media (max-width: 768px) {
+            .container {
+                padding: 30px 20px;
+            }
+
+            .title {
+                font-size: 2em;
+            }
+
+            .subtitle {
+                font-size: 1em;
+            }
+
+            #startButton {
+                padding: 15px 35px;
+                font-size: 1em;
+            }
+
+            #alertBox {
+                top: 10px;
+                right: 10px;
+                left: 10px;
+                max-width: none;
+            }
+
+            .stats-badge {
+                top: 10px;
+                left: 10px;
+                padding: 10px 15px;
+            }
+
+            #webcam-container canvas {
+                max-width: 100%;
+                height: auto;
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- Emergency Alert Box (Fixed Position) -->
+    <div id="alertBox">
+        <div class="alert-title">
+            EMERGENCY ALERT
+        </div>
+        <div class="alert-message" id="alertMessage">
+            Potential drowning detected! Please check immediately!
+        </div>
+    </div>
+
+    <!-- Stats Badge -->
+    <div class="stats-badge" id="statsBadge" style="display: none;">
+        <div class="badge-title">Monitoring Time</div>
+        <div class="badge-value" id="monitoringTime">00:00</div>
+    </div>
+
+    <div class="container">
+        <div class="header">
+            <h1 class="title">🏊 Drowning Detection System</h1>
+            <p class="subtitle">AI-powered real-time swimming safety monitor</p>
+        </div>
+
+        <div class="controls">
+            <button id="startButton" onclick="init()">🚀 Start Detection</button>
+            <div id="status"></div>
+        </div>
+
+        <div class="webcam-container">
+            <div id="webcam-container"></div>
+        </div>
+
+        <div id="label-container"></div>
+
+        <div class="footer">
+            <p>⚡ Powered by TensorFlow.js & Teachable Machine | Built with ❤️ for Safety</p>
+        </div>
+    </div>
+
+    <script type="text/javascript">
+        // Model URL - Update this path to match your model location
+        const URL = "./tm-my-image-model (1)/";
+
+        let model, webcam, labelContainer, maxPredictions;
+        let isRunning = false;
+        let startTime = null;
+        let monitoringInterval = null;
+
+        // Update monitoring time
+        function updateMonitoringTime() {
+            if (!startTime) return;
+            
+            const elapsed = Math.floor((Date.now() - startTime) / 1000);
+            const minutes = Math.floor(elapsed / 60);
+            const seconds = elapsed % 60;
+            
+            const timeString = `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+            document.getElementById('monitoringTime').textContent = timeString;
+        }
+
+        // Initialize the application
+        async function init() {
+            console.log("🚀 Starting Drowning Detection System...");
+            
+            const startButton = document.getElementById("startButton");
+            const statusDiv = document.getElementById("status");
+            
+            // Disable button during initialization
+            startButton.disabled = true;
+            statusDiv.innerHTML = '⏳ Loading AI model... <span class="loading"></span>';
+
+            try {
+                // Load the Teachable Machine model
+                console.log("📦 Loading model from:", URL);
+                const modelURL = URL + "model.json";
+                const metadataURL = URL + "metadata.json";
+
+                model = await tmImage.load(modelURL, metadataURL);
+                maxPredictions = model.getTotalClasses();
+                console.log("✅ Model loaded successfully!");
+                console.log("📊 Number of classes:", maxPredictions);
+
+                // Setup webcam
+                statusDiv.innerHTML = '📹 Activating camera... <span class="loading"></span>';
+                console.log("📹 Requesting webcam access...");
+                
+                const flip = true; // flip the webcam for mirror effect
+                webcam = new tmImage.Webcam(400, 400, flip);
+                await webcam.setup();
+                console.log("✅ Webcam setup successful!");
+                
+                await webcam.play();
+                console.log("▶️ Webcam started playing");
+                
+                isRunning = true;
+                startTime = Date.now();
+                
+                // Start monitoring time
+                document.getElementById('statsBadge').style.display = 'block';
+                monitoringInterval = setInterval(updateMonitoringTime, 1000);
+                
+                window.requestAnimationFrame(loop);
+
+                // Append webcam to DOM
+                document.querySelector(".webcam-container").style.display = "block";
+                document.getElementById("webcam-container").appendChild(webcam.canvas);
+
+                // Setup label container
+                labelContainer = document.getElementById("label-container");
+                labelContainer.style.display = "block";
+                
+                for (let i = 0; i < maxPredictions; i++) {
+                    const div = document.createElement("div");
+                    div.className = "prediction-item neutral";
+                    labelContainer.appendChild(div);
+                }
+
+                statusDiv.innerHTML = "✅ <strong>Detection Active</strong> - AI is monitoring for safety";
+                startButton.innerHTML = "🟢 Detection Running";
+                console.log("🎯 Detection system is now active!");
+
+            } catch (error) {
+                console.error("❌ Error during initialization:", error);
+                statusDiv.innerHTML = "❌ <strong>Error:</strong> " + error.message + " - Please check camera permissions";
+                startButton.disabled = false;
+                startButton.innerHTML = "🔄 Retry";
+            }
+        }
+
+        // Main prediction loop
+        async function loop() {
+            if (!isRunning) return;
+            
+            webcam.update(); // update the webcam frame
+            await predict();
+            window.requestAnimationFrame(loop);
+        }
+
+        // Predict and display results
+        async function predict() {
+            try {
+                const prediction = await model.predict(webcam.canvas);
+                let emergencyDetected = false;
+                let emergencyClass = "";
+                let emergencyConfidence = 0;
+
+                for (let i = 0; i < maxPredictions; i++) {
+                    const className = prediction[i].className;
+                    const probability = prediction[i].probability.toFixed(2);
+                    const percentage = (probability * 100).toFixed(0);
+
+                    // Determine icon based on class
+                    let icon = "●";
+                    const classNameLower = className.toLowerCase();
+                    if (classNameLower.includes("emergency") || classNameLower.includes("drowning")) {
+                        icon = "🆘";
+                    } else if (classNameLower.includes("safe")) {
+                        icon = "✅";
+                    }
+
+                    // Update prediction display
+                    const predictionDiv = labelContainer.childNodes[i];
+                    predictionDiv.innerHTML = `
+                        <span class="class-name">${icon} ${className}</span>
+                        <span class="percentage">${percentage}%</span>
+                    `;
+
+                    // Determine styling based on class name and confidence
+                    const isEmergency = classNameLower.includes("emergency") || classNameLower.includes("drowning");
+                    const isSafe = classNameLower.includes("safe");
+
+                    if (isEmergency && probability > 0.7) {
+                        predictionDiv.className = "prediction-item emergency";
+                        emergencyDetected = true;
+                        emergencyClass = className;
+                        emergencyConfidence = percentage;
+                    } else if (isSafe) {
+                        predictionDiv.className = "prediction-item safe";
+                    } else if (isEmergency) {
+                        predictionDiv.className = "prediction-item emergency";
+                    } else {
+                        predictionDiv.className = "prediction-item neutral";
+                    }
+                }
+
+                // Show/hide emergency alert
+                const alertBox = document.getElementById("alertBox");
+                const alertMessage = document.getElementById("alertMessage");
+                
+                if (emergencyDetected) {
+                    console.warn(`⚠️ EMERGENCY DETECTED: ${emergencyClass} (${emergencyConfidence}% confidence)`);
+                    alertBox.style.display = "block";
+                    alertMessage.innerHTML = `<strong>${emergencyClass}</strong> detected with <strong>${emergencyConfidence}%</strong> confidence!<br>⚠️ Please check the swimming area immediately!`;
+                } else {
+                    alertBox.style.display = "none";
+                }
+
+            } catch (error) {
+                console.error("❌ Prediction error:", error);
+            }
+        }
+
+        // Cleanup on page unload
+        window.addEventListener('beforeunload', () => {
+            if (webcam) {
+                webcam.stop();
+                console.log("🛑 Webcam stopped");
+            }
+            if (monitoringInterval) {
+                clearInterval(monitoringInterval);
+            }
+        });
+    </script>
+</body>
+</html>
